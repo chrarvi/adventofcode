@@ -51,5 +51,25 @@ uint64_t sv_chop_u64(StringView *sv) {
     return res;
 }
 
+StringView sv_trim_left(StringView sv) {
+    size_t i = 0;
+    while (i < sv.count && isspace(sv.data[i])) {
+        i+=1;
+    }
+    return sv_from_parts(sv.data+i, sv.count-i);
+}
+
+StringView sv_trim_right(StringView sv) {
+    size_t i = 0;
+    while (i < sv.count && isspace(sv.data[sv.count - i - 1])) {
+        i+=1;
+    }
+    return sv_from_parts(sv.data, sv.count-i);
+}
+
+StringView sv_trim(StringView sv) {
+    return sv_trim_right(sv_trim_left(sv));
+}
+
 
 #endif  // SV_H_
