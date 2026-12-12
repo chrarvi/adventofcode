@@ -8,7 +8,7 @@
 
 typedef struct {
     size_t count;
-    const char *data;
+    char *data;
 } StringView;
 
 StringView sv_from_parts(const char *buf, size_t count) {
