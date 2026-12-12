@@ -1,12 +1,12 @@
 #include "sv.h"
-#include <assert.h>
+
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#define BUFFER_LEN 1024*100
-char BUFFER[BUFFER_LEN];
-
-static const char* colors = "roygbv";
-static const size_t colors_size = 6;
+#define BUFFER_LEN (1024 * 100)
+static char BUFFER[BUFFER_LEN];
 
 int read_entire_file(const char *filepath, char *buf, size_t buf_size) {
     FILE *file = fopen(filepath, "r");
@@ -35,73 +35,84 @@ int read_entire_file(const char *filepath, char *buf, size_t buf_size) {
     return len;
 }
 
-bool validate_pattern(StringView const *pattern, StringView const *code) {
-    for (size_t i = 0; i < code->count; ++i) {
-        size_t pattern_idx = i % pattern->count;
-        char p = pattern->data[pattern_idx];
-        char c = code->data[i];
-        if (c != '?' && p != c) {
+bool pattern_length_works(StringView const *barcode, size_t pattern_len) {
+    // should use scratch arena here instead maybe?
+    char *slots = calloc(pattern_len, sizeof(*slots));
+    if (slots == NULL) return false;
+
+    for (size_t i = 0; i < barcode->count; ++i) {
+        char c = barcode->data[i];
+
+        if (c == '?') continue;
+
+        size_t slot = i % pattern_len;
+
+        if (slots[slot] == '\0') {
+            slots[slot] = c;
+        } else if (slots[slot] != c) {
+            free(slots);
             return false;
         }
     }
+
+    free(slots);
     return true;
 }
 
-bool search_length(StringView *pattern, StringView const *code, size_t target_length, size_t pos) {
-    if (pos == target_length) {
-        pattern->count = target_length;
-        return validate_pattern(pattern, code);
-    }
+size_t shortest_pattern(StringView const *barcode) {
+    if (barcode->count == 0) return 0;
 
-    pattern->count = pos + 1;
-
-    for (size_t i = 0; i < colors_size; ++i) {
-        pattern->data[pos] = colors[i];
-
-        if (search_length(pattern, code, target_length, pos + 1)) {
-            return true;
+    for (size_t len = 1; len <= barcode->count; ++len) {
+        if (pattern_length_works(barcode, len)) {
+            return len;
         }
     }
 
-    pattern->count = pos;
-    return false;
-}
-
-size_t search_patterns(StringView *pattern, StringView const *code) {
-    if (code->count == 0) return 0;
-
-    for (size_t length = 1; length <= code->count; ++length) {
-        if (search_length(pattern, code, length, 0)) {
-            return length;
-        }
-    }
-
-    pattern->count = 0;
-    return 0;
+    return barcode->count;
 }
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "ERR: Missing arg <path/to/input.txt>");
+        fprintf(stderr, "ERR: Missing arg <path/to/input.txt>\n");
         return 1;
     }
-    char *input_path = argv[1];
-    int len = read_entire_file(input_path, BUFFER, BUFFER_LEN);
-    if (len < 0)
-        return 1;
 
-    StringView sv = sv_trim(sv_from_parts(BUFFER, len));
-    
-    char pattern_buf[8] = "rgb";
-    StringView pattern_sv = sv_from_parts(pattern_buf, 0);
+    int input_len = read_entire_file(argv[1], BUFFER, sizeof(BUFFER));
+    if (input_len < 0) {
+        return 1;
+    }
+
+    char *part2_data = malloc((size_t)input_len);
+    if (part2_data == NULL && input_len > 0) {
+        fprintf(stderr, "ERR: Failed to allocate Part 2 buffer\n");
+        return 1;
+    }
+
+    StringView input = sv_trim(sv_from_parts(BUFFER, (size_t)input_len));
 
     size_t part1_answer = 0;
-    while(sv.count > 0) {
-        StringView line_sv = sv_chop_by_delim(&sv, '\n');
-        pattern_sv.count = 0;
-        part1_answer += search_patterns(&pattern_sv, &line_sv);
-    }
-    printf("Part 1: %ld\n", part1_answer);
+    size_t part2_len = 0;
+    while (input.count > 0) {
+        StringView line = sv_chop_by_delim(&input, '\n');
+        line = sv_trim(line);
 
+        if (line.count == 0) {
+            continue;
+        }
+
+        part1_answer += shortest_pattern(&line);
+
+        // concatenate for part2
+        memcpy(part2_data + part2_len, line.data, line.count);
+        part2_len += line.count;
+    }
+
+    StringView part2_barcode = sv_from_parts(part2_data, part2_len);
+    size_t part2_answer = shortest_pattern(&part2_barcode);
+
+    printf("Part 1: %zu\n", part1_answer);
+    printf("Part 2: %zu\n", part2_answer);
+
+    free(part2_data);
     return 0;
 }
