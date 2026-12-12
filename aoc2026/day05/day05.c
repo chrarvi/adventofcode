@@ -1,5 +1,6 @@
 
 #include "sv.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <assert.h>
 #define HT_IMPLEMENTATION
@@ -29,6 +30,8 @@ typedef struct {
   Op *data;
   size_t count;
 } OpArray;
+
+#define MAX_DISPLAY 9999
 
 OpArray parse_ops(StringView *raw) {
     OpArray ops = {};
@@ -129,29 +132,31 @@ int replace_digit(int a, int from, int to) {
     return result;
 }
 
-int evaluate_op(int state, Op op) {
+int evaluate_op(int state, Op op, uint8_t* flags) {
+    int out;
     switch (op.tag) {
         case DIGIT:
-            return state * 10 + op.operand1;
+            out = state * 10 + op.operand1;
             break;
         case MUL:
-            return state * op.operand1;
+            out = state * op.operand1;
             break;
         case DIV:
-            return state / op.operand1;
+            out = state / op.operand1;
             break;
         case CONVERT:
-            return replace_digit(state, op.operand1, op.operand2);
+            out = replace_digit(state, op.operand1, op.operand2);
             break;
         case OCT:
-            return dec_to_octal(state);
+            out = dec_to_octal(state);
             break;
         case BKSP:
-            return state / 10;
+            out = state / 10;
             break;
         default:
             break;
     }
+    return out;
 }
 
 void fill_unique_numbers_rec(OpArray const *ops, int state, Set *ht, size_t depth, size_t max_depth) {
@@ -159,13 +164,32 @@ void fill_unique_numbers_rec(OpArray const *ops, int state, Set *ht, size_t dept
     *ht_put(ht, state) += 1;
     for (size_t i = 0; i < ops->count; ++i) {
         Op op = ops->data[i];
-        int next_state = evaluate_op(state, op);
+        uint8_t flags = 0;
+        int next_state = evaluate_op(state, op, &flags);
         fill_unique_numbers_rec(ops, next_state, ht, depth+1, max_depth);
     }
 }
 
 void fill_unique_numbers(OpArray const *ops, Set *ht, size_t max_depth) {
     return fill_unique_numbers_rec(ops, 0, ht, 0, max_depth);
+}
+
+void fill_unique_numbers_overflow_rec(OpArray const *ops, int state, Set *ht, int overflow) {
+    if (state > overflow || state < 0) return;
+    if (ht_find(ht, state) != NULL) return;
+
+    *ht_put(ht, state) = 1;
+
+    for (size_t i = 0; i < ops->count; ++i) {
+        uint8_t flags = 0;
+        int next_state = evaluate_op(state, ops->data[i], &flags);
+
+        fill_unique_numbers_overflow_rec(ops, next_state, ht, overflow);
+    }
+}
+
+void fill_unique_numbers_overflow(OpArray const *ops, Set *ht, int overflow) {
+    return fill_unique_numbers_overflow_rec(ops, 0, ht, overflow);
 }
 
 int main(int argc, char **argv) {
@@ -182,14 +206,22 @@ int main(int argc, char **argv) {
     StringView raw = sv_trim(sv_from_parts(BUFFER, (size_t)input_len));
     OpArray ops = parse_ops(&raw);
     Set ht = {};
+
+    // PART1
     fill_unique_numbers(&ops, &ht, 3);
     int part1_answer = 0;
     ht_foreach(value, &ht) {
-        printf("%d => %d\n", ht_key(&ht, value), *value);
         part1_answer += ht_key(&ht, value);
     }
 
-    printf("Part1: %d\n", part1_answer);
+    // PART2
+    ht_reset(&ht);
+    fill_unique_numbers_overflow(&ops, &ht, MAX_DISPLAY);
+    int part2_answer = 0;
+    ht_foreach(value, &ht) {
+        part2_answer += ht_key(&ht, value);
+    }
+    printf("Part2: %d\n", part2_answer);
 
     ht_free(&ht);
     free(ops.data);
