@@ -11,36 +11,6 @@ char BUFFER[BUFFER_LEN];
 // roygbv...
 static const char* waypoints = "roygbv";
 
-// a = indexof(cur) = 0
-// b = indexof(next) = 1
-// l = len(waypoints)
-// diff = (int)b - (int)a;
-// if diff >= 0 {
-//   dist += diff;
-// } else {  // diff negative
-//   dist += l + diff;
-// }
-// cur = b
-
-// path: obbvb
-// roygbvroygbvroygbvroygbvroygbvroygbvroygbvroygbv
-// ^ initial robot position
-//
-// roygbvroygbvroygbvroygbvroygbvroygbvroygbvroygbv
-//  ^ robot travels distance 1 to next orange waypoint
-//
-// roygbvroygbvroygbvroygbvroygbvroygbvroygbvroygbv
-//     ^ robot travels distance 3 to next blue waypoint
-//
-// roygbvroygbvroygbvroygbvroygbvroygbvroygbvroygbv
-//           ^ robot travels distance 6 to next blue waypoint
-//
-// roygbvroygbvroygbvroygbvroygbvroygbvroygbvroygbv
-//            ^ robot travels distance 1 to next violet waypoint
-//
-// roygbvroygbvroygbvroygbvroygbvroygbvroygbvroygbv
-//                 ^ robot travels distance 5 to next blue waypoint
-
 int read_entire_file(const char* filepath, char *buf, size_t buf_size) {
     FILE* file = fopen(filepath, "r");
     if (file == NULL) {
@@ -66,6 +36,65 @@ int read_entire_file(const char* filepath, char *buf, size_t buf_size) {
     return len;
 }
 
+int part1_solve(StringView sv) {
+    int dist = 0;
+    int cur = 0;  // red
+    int l = strlen(waypoints);
+    for (size_t i = 0; i < sv.count; ++i) {
+        const char* dest_ptr = strchr(waypoints, sv.data[i]);
+        assert(dest_ptr != NULL);
+        int dest = (int)(dest_ptr - waypoints);
+        int diff = dest - cur;
+        if (diff > 0) {
+            dist += diff;
+        } else {  // diff negative
+            dist += l + diff;
+        }
+        cur = dest;
+        printf("%c\n", sv.data[i]);
+    }
+    return dist;
+}
+
+int dist_to_color(char dest, char origin) {
+    const char* dest_ptr = strchr(waypoints, dest);
+    const char* start_ptr = strchr(waypoints, origin);
+
+    int dest_idx = (int)(dest_ptr - waypoints);
+    int start_idx = (int)(start_ptr - waypoints);
+    return (dest_idx - start_idx + 6) % 6;
+}
+
+int cmp_dist_to_a(const void *a, const void *b) {
+    char x = *(char*)a;
+    char y = *(char*)b;
+
+    int x_dist = dist_to_color('r', x);
+    int y_dist = dist_to_color('r', y);
+
+    return x_dist - y_dist;
+}
+
+int part2_solve(StringView sv) {
+    // roygbv...
+    // The sort is deterministic
+    //
+    // vrvbvg
+    // Starting from r: best next option is to compute distances
+    // r - 6
+    // o - 1
+    // y - 2
+    // g - 3
+    // b - 4
+    // v - 5
+    // Hence we should always pick the same color if it is available as the previous one.
+    // If it is not available, we go to the next one: v
+    // If v is not available, next to try is b and so on.
+    // So sort the input string in the above order
+    qsort(sv.data, sv.count, sizeof(*sv.data), cmp_dist_to_a);
+    return part1_solve(sv);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         printf("Missing arg <path/to/input.txt>");
@@ -76,24 +105,11 @@ int main(int argc, char **argv) {
     if (len < 0) return 1;
 
     StringView sv = sv_trim(sv_from_parts(BUFFER, len));
-    printf("%.*s\n", sv.count, sv.data);
+    int part1 = part1_solve(sv);
+    printf("Part1: %d\n", part1);
 
-    int dist = 0;
-    int cur = 0;  // red
-    int l = strlen(waypoints);
-    for (size_t i = 0; i < sv.count; ++i) {
-        char* dest_ptr = strchr(waypoints, sv.data[i]);
-        assert(dest_ptr != NULL);
-        int dest = (int)(dest_ptr - waypoints);
-        int diff = dest - cur;
-        if (diff > 0) {
-            dist += diff;
-        } else {  // diff negative
-            dist += l + diff;
-        }
-        cur = dest;
-        printf("wayp: %c\tcur: %d\tdist: %d\tdiff: %d\n", sv.data[i], cur, dist, diff);
-    }
+    int part2 = part2_solve(sv);
+    printf("Part2: %d\n", part2);
 
     return 0;
 }
